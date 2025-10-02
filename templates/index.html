@@ -1,0 +1,750 @@
+<html>
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>QR Code Generator</title>
+    
+    <!-- External Libraries -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js" defer></script>
+    <link href="https://cdn.jsdelivr.net/npm/daisyui@4.12.10/dist/full.min.css" rel="stylesheet">
+    
+    <!-- Custom Styles -->
+    <style>
+        .module-square { shape-rendering: crispEdges; }
+        .module-circle { shape-rendering: geometricPrecision; rx: 50%; }
+        .module-rounded { shape-rendering: geometricPrecision; rx: 20%; }
+        
+        .qr-preview {
+            max-width: 300px;
+            max-height: 300px;
+            margin: 0 auto;
+            display: block;
+        }
+        
+        .logo-preview {
+            max-width: 100px;
+            max-height: 100px;
+            margin: 10px auto;
+            display: block;
+        }
+        
+        /* Range slider styling */
+        input[type="range"]::-webkit-slider-thumb {
+            appearance: none;
+            height: 20px;
+            width: 20px;
+            border-radius: 50%;
+            background: #3b82f6;
+            cursor: pointer;
+        }
+        
+        input[type="range"]::-moz-range-thumb {
+            height: 20px;
+            width: 20px;
+            border-radius: 50%;
+            background: #3b82f6;
+            cursor: pointer;
+            border: none;
+        }
+    </style>
+</head>
+
+<body class="bg-base-100 min-h-screen">
+    <div class="container mx-auto px-4 py-8" x-data="qrGeneratorApp()">
+        <div class="max-w-6xl mx-auto">
+            <!-- Header -->
+            <header class="mb-8 text-center">
+                <h1 class="text-4xl font-bold text-primary mb-2">QR Code Generator</h1>
+                <p class="text-lg text-gray-600">Create beautiful, customizable QR codes with logos and colors</p>
+            </header>
+            
+            <!-- Main Content -->
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-8">
+                <!-- Left Panel - Form -->
+                <div class="card bg-base-100 shadow-xl">
+                    <div class="card-body">
+                        <form @submit.prevent="generateQR()" class="space-y-6">
+                            <!-- Content Type Selection -->
+                            <div class="form-control w-full">
+                                <label class="label">
+                                    <span class="label-text font-medium">Content Type</span>
+                                </label>
+                                <select 
+                                    x-model="formData.contentType"
+                                    @change="updateContentType"
+                                    class="select select-bordered w-full"
+                                >
+                                    <option value="text">Text</option>
+                                    <option value="url">URL</option>
+                                    <option value="email">Email</option>
+                                    <option value="tel">Phone Number</option>
+                                    <option value="sms">SMS</option>
+                                    <option value="wifi">WiFi</option>
+                                    <option value="geo">Geolocation</option>
+                                    <option value="vcard">vCard (Contact)</option>
+                                </select>
+                            </div>
+                            
+                            <!-- Content Input -->
+                            <div class="form-control w-full">
+                                <label class="label">
+                                    <span class="label-text font-medium">Content</span>
+                                </label>
+                                <input 
+                                    type="text" 
+                                    x-model="formData.content"
+                                    :placeholder="getPlaceholder()"
+                                    @input.debounce.500ms="updatePreview"
+                                    class="input input-bordered w-full"
+                                />
+                            </div>
+                            
+                            <!-- Conditional Fields -->
+                            <template x-if="formData.contentType === 'wifi'">
+                                <div class="space-y-4 mt-2 p-4 bg-base-200 rounded-lg">
+                                    <div class="form-control w-full">
+                                        <label class="label">
+                                            <span class="label-text">Network Name (SSID)</span>
+                                        </label>
+                                        <input 
+                                            type="text" 
+                                            x-model="formData.wifiSsid"
+                                            @input.debounce.500ms="updatePreview"
+                                            class="input input-bordered w-full"
+                                        />
+                                    </div>
+                                    <div class="form-control w-full">
+                                        <label class="label">
+                                            <span class="label-text">Password</span>
+                                        </label>
+                                        <input 
+                                            type="password" 
+                                            x-model="formData.wifiPassword"
+                                            @input.debounce.500ms="updatePreview"
+                                            class="input input-bordered w-full"
+                                        />
+                                    </div>
+                                    <div class="form-control w-full">
+                                        <label class="label">
+                                            <span class="label-text">Encryption</span>
+                                        </label>
+                                        <select 
+                                            x-model="formData.wifiEncryption"
+                                            @input.debounce.500ms="updatePreview"
+                                            class="select select-bordered w-full"
+                                        >
+                                            <option value="WPA">WPA/WPA2</option>
+                                            <option value="WEP">WEP</option>
+                                            <option value="nopass">No Password</option>
+                                        </select>
+                                    </div>
+                                    <div class="form-control">
+                                        <label class="cursor-pointer label justify-start space-x-2">
+                                            <input 
+                                                type="checkbox" 
+                                                x-model="formData.wifiHidden"
+                                                @input.debounce.500ms="updatePreview"
+                                                class="checkbox checkbox-primary"
+                                            />
+                                            <span class="label-text">Hidden Network</span>
+                                        </label>
+                                    </div>
+                                </div>
+                            </template>
+                            
+                            <template x-if="formData.contentType === 'geo'">
+                                <div class="grid grid-cols-2 gap-4 mt-2 p-4 bg-base-200 rounded-lg">
+                                    <div class="form-control w-full">
+                                        <label class="label">
+                                            <span class="label-text">Latitude</span>
+                                        </label>
+                                        <input 
+                                            type="text" 
+                                            x-model="formData.geoLat"
+                                            @input.debounce.500ms="updatePreview"
+                                            class="input input-bordered w-full"
+                                        />
+                                    </div>
+                                    <div class="form-control w-full">
+                                        <label class="label">
+                                            <span class="label-text">Longitude</span>
+                                        </label>
+                                        <input 
+                                            type="text" 
+                                            x-model="formData.geoLon"
+                                            @input.debounce.500ms="updatePreview"
+                                            class="input input-bordered w-full"
+                                        />
+                                    </div>
+                                </div>
+                            </template>
+                            
+                            <template x-if="formData.contentType === 'vcard'">
+                                <div class="space-y-4 mt-2 p-4 bg-base-200 rounded-lg">
+                                    <div class="form-control w-full">
+                                        <label class="label">
+                                            <span class="label-text">Name</span>
+                                        </label>
+                                        <input 
+                                            type="text" 
+                                            x-model="formData.vcardName"
+                                            @input.debounce.500ms="updatePreview"
+                                            class="input input-bordered w-full"
+                                        />
+                                    </div>
+                                    <div class="form-control w-full">
+                                        <label class="label">
+                                            <span class="label-text">Organization</span>
+                                        </label>
+                                        <input 
+                                            type="text" 
+                                            x-model="formData.vcardOrg"
+                                            @input.debounce.500ms="updatePreview"
+                                            class="input input-bordered w-full"
+                                        />
+                                    </div>
+                                    <div class="form-control w-full">
+                                        <label class="label">
+                                            <span class="label-text">Phone</span>
+                                        </label>
+                                        <input 
+                                            type="text" 
+                                            x-model="formData.vcardPhone"
+                                            @input.debounce.500ms="updatePreview"
+                                            class="input input-bordered w-full"
+                                        />
+                                    </div>
+                                    <div class="form-control w-full">
+                                        <label class="label">
+                                            <span class="label-text">Email</span>
+                                        </label>
+                                        <input 
+                                            type="text" 
+                                            x-model="formData.vcardEmail"
+                                            @input.debounce.500ms="updatePreview"
+                                            class="input input-bordered w-full"
+                                        />
+                                    </div>
+                                    <div class="form-control w-full">
+                                        <label class="label">
+                                            <span class="label-text">Website</span>
+                                        </label>
+                                        <input 
+                                            type="text" 
+                                            x-model="formData.vcardUrl"
+                                            @input.debounce.500ms="updatePreview"
+                                            class="input input-bordered w-full"
+                                        />
+                                    </div>
+                                </div>
+                            </template>
+                            
+                            <!-- Design Options -->
+                            <div class="pt-4 border-t border-base-300">
+                                <h3 class="text-xl font-semibold mb-4 text-primary">Design Options</h3>
+                                
+                                <div class="grid grid-cols-2 gap-4">
+                                    <div class="form-control w-full">
+                                        <label class="label">
+                                            <span class="label-text">Module Color</span>
+                                        </label>
+                                        <input 
+                                            type="color" 
+                                            x-model="formData.colorModules"
+                                            @input.debounce.500ms="updatePreview"
+                                            class="w-full h-10 border border-gray-300 rounded-md"
+                                        />
+                                    </div>
+                                    <div class="form-control w-full">
+                                        <label class="label">
+                                            <span class="label-text">Background Color</span>
+                                        </label>
+                                        <input 
+                                            type="color" 
+                                            x-model="formData.colorBackground"
+                                            @input.debounce.500ms="updatePreview"
+                                            class="w-full h-10 border border-gray-300 rounded-md"
+                                        />
+                                    </div>
+                                </div>
+                                
+                                <div class="mt-4">
+                                    <label class="label">
+                                        <span class="label-text">Module Shape</span>
+                                    </label>
+                                    <div class="join w-full">
+                                        <button 
+                                            type="button" 
+                                            @click="setModuleShape('square'); updatePreview()"
+                                            :class="{'btn-primary': formData.moduleShape === 'square', 'btn-outline': formData.moduleShape !== 'square'}"
+                                            class="join-item btn w-1/3"
+                                        >
+                                            Square
+                                        </button>
+                                        <button 
+                                            type="button" 
+                                            @click="setModuleShape('circle'); updatePreview()"
+                                            :class="{'btn-primary': formData.moduleShape === 'circle', 'btn-outline': formData.moduleShape !== 'circle'}"
+                                            class="join-item btn w-1/3"
+                                        >
+                                            Circle
+                                        </button>
+                                        <button 
+                                            type="button" 
+                                            @click="setModuleShape('rounded'); updatePreview()"
+                                            :class="{'btn-primary': formData.moduleShape === 'rounded', 'btn-outline': formData.moduleShape !== 'rounded'}"
+                                            class="join-item btn w-1/3"
+                                        >
+                                            Rounded
+                                        </button>
+                                    </div>
+                                </div>
+                                
+                                <div class="mt-4">
+                                    <label class="label">
+                                        <span class="label-text">Size: <span x-text="formData.scale"></span>x</span>
+                                    </label>
+                                    <input 
+                                        type="range" 
+                                        x-model.number="formData.scale" 
+                                        min="5" 
+                                        max="20" 
+                                        step="1"
+                                        @input.debounce.500ms="updatePreview"
+                                        class="range w-full"
+                                    />
+                                    <div class="w-full flex justify-between text-xs px-2">
+                                        <span>5x</span>
+                                        <span>10x</span>
+                                        <span>20x</span>
+                                    </div>
+                                </div>
+                                
+                                <div class="mt-4">
+                                    <label class="label">
+                                        <span class="label-text">Border Size: <span x-text="formData.border"></span></span>
+                                    </label>
+                                    <input 
+                                        type="range" 
+                                        x-model.number="formData.border" 
+                                        min="0" 
+                                        max="10" 
+                                        step="1"
+                                        @input.debounce.500ms="updatePreview"
+                                        class="range w-full"
+                                    />
+                                    <div class="w-full flex justify-between text-xs px-2">
+                                        <span>0</span>
+                                        <span>5</span>
+                                        <span>10</span>
+                                    </div>
+                                </div>
+                            </div>
+                            
+                            <!-- Logo Upload -->
+                            <div class="pt-4 border-t border-base-300">
+                                <h3 class="text-xl font-semibold mb-4 text-primary">Add Logo</h3>
+                                
+                                <div class="form-control w-full">
+                                    <label class="label">
+                                        <span class="label-text">Upload Logo</span>
+                                    </label>
+                                    <div 
+                                        x-on:dragover.prevent 
+                                        x-on:drop.prevent="handleDrop($event)"
+                                        class="p-4 border-2 border-dashed border-base-300 rounded-xl text-center"
+                                    >
+                                        <div class="flex flex-col items-center justify-center">
+                                            <svg xmlns="http://www.w3.org/2000/svg" class="h-12 w-12 text-gray-400 mb-2" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12" />
+                                            </svg>
+                                            <label for="logo-upload" class="cursor-pointer">
+                                                <span class="text-primary font-medium">Click to upload</span>
+                                                <span class="text-gray-500"> or drag and drop</span>
+                                            </label>
+                                            <input id="logo-upload" name="logo" type="file" accept="image/*" @change="handleLogoChange" class="hidden">
+                                            <p class="text-xs text-gray-500 mt-1">PNG, JPG, GIF, SVG up to 10MB</p>
+                                        </div>
+                                        <template x-if="logoPreview">
+                                            <div class="mt-4 flex justify-center">
+                                                <img :src="logoPreview" alt="Logo preview" class="logo-preview rounded-lg border border-gray-200">
+                                            </div>
+                                        </template>
+                                    </div>
+                                </div>
+                                
+                                <div class="mt-4" x-show="logoPreview">
+                                    <label class="label">
+                                        <span class="label-text">Logo Size: <span x-text="(formData.logoScale * 100).toFixed(0) + '%'"></span></span>
+                                    </label>
+                                    <input 
+                                        type="range" 
+                                        x-model.number="formData.logoScale" 
+                                        min="0.05" 
+                                        max="0.5" 
+                                        step="0.05"
+                                        class="range w-full"
+                                    />
+                                    <div class="w-full flex justify-between text-xs px-2">
+                                        <span>5%</span>
+                                        <span>25%</span>
+                                        <span>50%</span>
+                                    </div>
+                                </div>
+                            </div>
+                            
+                            <!-- Output Format -->
+                            <div class="pt-4 border-t border-base-300">
+                                <h3 class="text-xl font-semibold mb-4 text-primary">Output Format</h3>
+                                
+                                <div class="join w-full">
+                                    <button 
+                                        type="button" 
+                                        @click="setOutputFormat('png')"
+                                        :class="{'btn-primary': formData.outputFormat === 'png', 'btn-outline': formData.outputFormat !== 'png'}"
+                                        class="join-item btn w-1/3"
+                                    >
+                                        PNG
+                                    </button>
+                                    <button 
+                                        type="button" 
+                                        @click="setOutputFormat('svg')"
+                                        :class="{'btn-primary': formData.outputFormat === 'svg', 'btn-outline': formData.outputFormat !== 'svg'}"
+                                        class="join-item btn w-1/3"
+                                    >
+                                        SVG
+                                    </button>
+                                    <button 
+                                        type="button" 
+                                        @click="setOutputFormat('pdf')"
+                                        :class="{'btn-primary': formData.outputFormat === 'pdf', 'btn-outline': formData.outputFormat !== 'pdf'}"
+                                        class="join-item btn w-1/3"
+                                    >
+                                        PDF
+                                    </button>
+                                </div>
+                            </div>
+                            
+                            <!-- Submit Button -->
+                            <div class="pt-4">
+                                <button 
+                                    type="submit" 
+                                    :disabled="isGenerating"
+                                    class="btn btn-primary w-full btn-lg"
+                                >
+                                    <span x-show="!isGenerating" class="flex items-center">
+                                        <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 mr-2" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4" />
+                                        </svg>
+                                        Generate QR Code
+                                    </span>
+                                    <span x-show="isGenerating" class="flex items-center justify-center">
+                                        <svg class="animate-spin -ml-1 mr-2 h-5 w-5 text-current" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                                            <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                                            <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                                        </svg>
+                                        Generating...
+                                    </span>
+                                </button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+                
+                <!-- Right Panel - Preview -->
+                <div class="flex flex-col">
+                    <div class="card bg-base-100 shadow-xl flex-grow">
+                        <div class="card-body">
+                            <h3 class="text-xl font-semibold text-center text-primary mb-4">QR Code Preview</h3>
+                            
+                            <div class="flex flex-col items-center justify-center flex-grow">
+                                <template x-if="previewImage">
+                                    <img :src="previewImage" alt="QR Code Preview" class="qr-preview rounded-lg border border-base-300 shadow-md">
+                                </template>
+                                
+                                <template x-if="!previewImage">
+                                    <div class="qr-preview flex items-center justify-center border-2 border-dashed border-base-300 rounded-lg bg-base-200">
+                                        <span class="text-gray-500">QR Preview</span>
+                                    </div>
+                                </template>
+                                
+                                <div class="mt-6 w-full max-w-xs">
+                                    <div class="alert alert-info shadow-lg">
+                                        <div>
+                                            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" class="stroke-current flex-shrink-0 w-6 h-6">
+                                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+                                            </svg>
+                                            <span>Tip: Ensure sufficient contrast for easy scanning</span>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <div class="mt-6 card bg-base-200 shadow-xl">
+                        <div class="card-body p-4">
+                            <h4 class="font-medium text-lg mb-2 text-center">How to Use</h4>
+                            <ul class="steps steps-vertical">
+                                <li class="step step-primary">Select content type and enter information</li>
+                                <li class="step step-primary">Customize design options</li>
+                                <li class="step step-primary">Add a logo (optional)</li>
+                                <li class="step step-primary">Choose output format</li>
+                                <li class="step step-primary">Download your QR code</li>
+                            </ul>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <script>
+        function qrGeneratorApp() {
+            return {
+                isGenerating: false,
+                previewImage: null,
+                logoPreview: null,
+                
+                formData: {
+                    contentType: 'url',
+                    content: 'https://example.com',
+                    wifiSsid: '',
+                    wifiPassword: '',
+                    wifiEncryption: 'WPA',
+                    wifiHidden: false,
+                    geoLat: '0',
+                    geoLon: '0',
+                    vcardName: 'John Doe',
+                    vcardOrg: '',
+                    vcardPhone: '',
+                    vcardEmail: '',
+                    vcardUrl: '',
+                    colorModules: '#000000',
+                    colorBackground: '#FFFFFF',
+                    outputFormat: 'png',
+                    scale: 10,
+                    border: 1,
+                    moduleShape: 'square',
+                    logoScale: 0.2
+                },
+                
+                getPlaceholder() {
+                    switch(this.formData.contentType) {
+                        case 'url': return 'https://example.com';
+                        case 'email': return 'email@example.com';
+                        case 'tel': return '+1234567890';
+                        case 'sms': return '+1234567890';
+                        case 'text': return 'Enter your text here';
+                        default: return 'Enter content';
+                    }
+                },
+                
+                updateContentType() {
+                    switch(this.formData.contentType) {
+                        case 'url':
+                            this.formData.content = 'https://example.com';
+                            break;
+                        case 'email':
+                            this.formData.content = 'email@example.com';
+                            break;
+                        case 'tel':
+                            this.formData.content = '+1234567890';
+                            break;
+                        case 'sms':
+                            this.formData.content = '+1234567890';
+                            break;
+                        case 'text':
+                            this.formData.content = 'Enter your text here';
+                            break;
+                    }
+                    this.updatePreview();
+                },
+                
+                handleLogoChange(event) {
+                    const file = event.target.files[0];
+                    if (file) {
+                        const reader = new FileReader();
+                        reader.onload = (e) => {
+                            this.logoPreview = e.target.result;
+                        };
+                        reader.readAsDataURL(file);
+                    }
+                },
+                
+                handleDrop(event) {
+                    event.preventDefault();
+                    const file = event.dataTransfer.files[0];
+                    if (file) {
+                        const reader = new FileReader();
+                        reader.onload = (e) => {
+                            this.logoPreview = e.target.result;
+                        };
+                        reader.readAsDataURL(file);
+                    }
+                },
+                
+                async updatePreview() {
+                    try {
+                        const formData = new FormData();
+                        formData.append('content', this.getFullContent());
+                        formData.append('content_type', this.formData.contentType);
+                        formData.append('color_modules', this.formData.colorModules);
+                        formData.append('color_background', this.formData.colorBackground);
+                        // Use smaller scale for preview
+                        formData.append('scale', Math.max(3, Math.floor(this.formData.scale / 3)));
+                        formData.append('border', this.formData.border);
+                        
+                        const response = await fetch('/api/preview', {
+                            method: 'POST',
+                            body: formData
+                        });
+                        
+                        if (response.ok){
+                            const data = await response.json();
+                            this.previewImage = data.preview;
+                        }
+                    } catch (error) {
+                        console.error('Error updating preview:', error);
+                    }
+                },
+                
+                getFullContent() {
+                    let content = this.formData.content;
+                    
+                    if (this.formData.contentType === 'wifi') {
+                        const hidden = this.formData.wifiHidden ? 'true' : 'false';
+                        content = `WIFI:T:${this.formData.wifiEncryption};S:${this.formData.wifiSsid};P:${this.formData.wifiPassword};H:${hidden};`;
+                    } else if (this.formData.contentType === 'geo') {
+                        content = `geo:${this.formData.geoLat},${this.formData.geoLon}`;
+                    } else if (this.formData.contentType === 'vcard') {
+                        content = `BEGIN:VCARD  nVERSION:3.0  nFN:${this.formData.vcardName}  nORG:${this.formData.vcardOrg}  nTEL:${this.formData.vcardPhone}  nEMAIL:${this.formData.vcardEmail}  nURL:${this.formData.vcardUrl}  nEND:VCARD`;
+                    } else if (this.formData.contentType === 'email') {
+                        content = `mailto:${content}`;
+                    } else if (this.formData.contentType === 'tel') {
+                        content = `tel:${content}`;
+                    } else if (this.formData.contentType === 'sms') {
+                        content = `sms:${content}`;
+                    }
+                    
+                    return content;
+                },
+                
+                setModuleShape(shape) {
+                    this.formData.moduleShape = shape;
+                },
+                
+                setOutputFormat(format) {
+                    this.formData.outputFormat = format;
+                },
+                
+                async generateQR() {
+                    this.isGenerating = true;
+                    
+                    try {
+                        const formData = new FormData();
+                        formData.append('content', this.getFullContent());
+                        formData.append('content_type', this.formData.contentType);
+                        formData.append('color_modules', this.formData.colorModules);
+                        formData.append('color_background', this.formData.colorBackground);
+                        formData.append('output_format', this.formData.outputFormat);
+                        formData.append('scale', this.formData.scale);
+                        formData.append('border', this.formData.border);
+                        formData.append('module_shape', this.formData.moduleShape);
+                        formData.append('logo_scale', this.formData.logoScale);
+                        
+                        // Add WiFi specific fields
+                        if (this.formData.contentType === 'wifi') {
+                            formData.append('wifi_ssid', this.formData.wifiSsid);
+                            formData.append('wifi_password', this.formData.wifiPassword);
+                            formData.append('wifi_encryption', this.formData.wifiEncryption);
+                            formData.append('wifi_hidden', this.formData.wifiHidden);
+                        }
+                        
+                        // Add geo fields
+                        if (this.formData.contentType === 'geo') {
+                            formData.append('geo_lat', this.formData.geoLat);
+                            formData.append('geo_lon', this.formData.geoLon);
+                        }
+                        
+                        // Add vCard fields
+                        if (this.formData.contentType === 'vcard') {
+                            formData.append('vcard_name', this.formData.vcardName);
+                            formData.append('vcard_org', this.formData.vcardOrg);
+                            formData.append('vcard_phone', this.formData.vcardPhone);
+                            formData.append('vcard_email', this.formData.vcardEmail);
+                            formData.append('vcard_url', this.formData.vcardUrl);
+                        }
+                        
+                        // Add logo if selected
+                        const logoInput = document.getElementById('logo-upload');
+                        if (logoInput && logoInput.files[0]) {
+                            formData.append('logo', logoInput.files[0]);
+                        }
+                        
+                        const response = await fetch('/api/generate', {
+                            method: 'POST',
+                            body: formData
+                        });
+                        
+                        if (response.ok) {
+                            // Create a temporary link to download the file
+                            const blob = await response.blob();
+                            const url = window.URL.createObjectURL(blob);
+                            const a = document.createElement('a');
+                            a.style.display = 'none';
+                            a.href = url;
+                            
+                            // Determine file extension based on format
+                            const extension = this.formData.outputFormat;
+                            a.download = `qrcode.${extension}`;
+                            
+                            document.body.appendChild(a);
+                            a.click();
+                            
+                            // Clean up
+                            window.URL.revokeObjectURL(url);
+                            document.body.removeChild(a);
+                        } else {
+                            const error = await response.json();
+                            alert('Error: ' + error.error);
+                        }
+                    } catch (error) {
+                        alert('An error occurred: ' + error.message);
+                    } finally {
+                        this.isGenerating = false;
+                    }
+                },
+                
+                init() {
+                    // Initialize preview after component is ready
+                    setTimeout(() => {
+                        this.updatePreview();
+                    }, 500);
+                }
+            }
+        }
+        
+        // Add debounce directive for Alpine
+        document.addEventListener('alpine:init', () => {
+            Alpine.directive('debounce', (el, { expression }, { effect, cleanup }) => {
+                let timer;
+                cleanup(() => timer && clearTimeout(timer));
+                
+                effect(() => {
+                    const originalFunction = eval(expression);
+                    
+                    el.removeEventListener('input', originalFunction);
+                    el.addEventListener('input', (...args) => {
+                        timer && clearTimeout(timer);
+                        timer = setTimeout(() => originalFunction.apply(this, args), 500);
+                    });
+                });
+            });
+        });
+    </script>
+</body>
+</html>
+
+<!-- Backend Python Code -->

@@ -1,0 +1,225 @@
+
+import os
+import tempfile
+from flask import Flask, request, jsonify, render_template, send_file
+from werkzeug.utils import secure_filename
+import segno
+from PIL import Image
+import io
+import base64
+
+app = Flask(__name__)
+app.config['MAX_CONTENT_LENGTH'] = 16 * 1024 * 1024  # 16MB max file size
+
+ALLOWED_EXTENSIONS = {'png', 'jpg', 'jpeg', 'gif', 'svg'}
+def allowed_file(filename):
+    return '.' in filename and filename.rsplit('.', 1)[1].lower() in ALLOWED_EXTENSIONS
+
+ALLOWED_FORMATS = {'png', 'svg', 'pdf'}
+def is_safe_svg(content):
+    """Basic SVG sanitization to prevent malicious code"""
+    dangerous_tags = ['<script', '<iframe', '<object', '<embed', '<form']
+    content_lower = content.lower()
+    for tag in dangerous_tags:
+        if tag in content_lower:
+            return False
+    return True
+
+def create_qr_code(content, **kwargs):
+    """Create QR code with customization options"""
+    
+    # Create base QR code
+    qr = segno.make(content, error='h')  # High error correction
+    
+    # Get customization options
+    color_modules = kwargs.get('color_modules', '#000000')
+    color_background = kwargs.get('color_background', '#FFFFFF')
+    scale = kwargs.get('scale', 10)
+    border = kwargs.get('border', 1)
+    module_shape = kwargs.get('module_shape', 'square')
+    logo_image = kwargs.get('logo_image', None)
+    logo_scale = kwargs.get('logo_scale', 0.2)
+    
+    # Define output format
+    output_format = kwargs.get('output_format', 'png')
+    
+    # Create the QR code
+    if output_format == 'svg':
+        # For SVG output
+        output = io.BytesIO()
+        dark_color = color_modules
+        light_color = color_background
+        qr.save(output, kind='svg', dark=dark_color, light=light_color, scale=scale, border=border)
+        output.seek(0)
+        return output
+    elif output_format == 'pdf':
+        # For PDF output
+        output = io.BytesIO()
+        img_buffer = io.BytesIO()
+        qr.save(img_buffer, kind='png', dark=color_modules, light=color_background, scale=scale, border=border)
+        img_buffer.seek(0)
+        img = Image.open(img_buffer)
+        
+        # If logo is provided, add it
+        if logo_image:
+            logo = Image.open(logo_image)
+            if logo.mode != 'RGBA':
+                logo = logo.convert('RGBA')
+            
+            logo_size = min(img.width, img.height) * logo_scale
+            logo.thumbnail((int(logo_size), int(logo_size)), Image.Resampling.LANCZOS)
+            logo_pos = ((img.width - logo.size[0]) // 2, (img.height - logo.size[1]) // 2)
+            final_img = Image.new('RGBA', img.size, (255, 255, 255, 0))
+            final_img.paste(img, (0, 0))
+            final_img.paste(logo, logo_pos, mask=logo)
+            final_img = final_img.convert('RGB')
+            final_img.save(output, format='PDF')
+        else:
+            img.save(output, format='PDF')
+        output.seek(0)
+        return output
+    else:  # PNG default
+        output = io.BytesIO()
+        qr.save(output, kind='png', dark=color_modules, light=color_background, scale=scale, border=border)
+        output.seek(0)
+        
+        # If logo is provided, add it to the PNG
+        if logo_image:
+            img = Image.open(output)
+            logo = Image.open(logo_image)
+            if logo.mode != 'RGBA':
+                logo = logo.convert('RGBA')
+            
+            logo_size = min(img.width, img.height) * logo_scale
+            logo.thumbnail((int(logo_size), int(logo_size)), Image.Resampling.LANCZOS)
+            logo_pos = ((img.width - logo.size[0]) // 2, (img.height - logo.size[1]) // 2)
+            final_img = Image.new('RGBA', img.size, (255, 255, 255, 0))
+            final_img.paste(img, (0, 0))
+            final_img.paste(logo, logo_pos, mask=logo)
+            final_img = final_img.convert('RGB')
+            output = io.BytesIO()
+            final_img.save(output, format='PNG')
+        output.seek(0)
+        return output
+
+@app.route('/')
+def index():
+    return render_template('index.html')
+
+@app.route('/api/preview', methods=['POST'])
+def preview_qr():
+    try:
+        content = request.form.get('content', '')
+        color_modules = request.form.get('color_modules', '#000000')
+        color_background = request.form.get('color_background', '#FFFFFF')
+        scale = int(request.form.get('scale', 5))
+        border = int(request.form.get('border', 1))
+        
+        qr = segno.make(content, error='h')
+        output = io.BytesIO()
+        qr.save(output, kind='png', dark=color_modules, light=color_background, scale=scale, border=border)
+        output.seek(0)
+        
+        img_bytes = output.getvalue()
+        img_b64 = base64.b64encode(img_bytes).decode('utf-8')
+        
+        return jsonify({'preview': 'data:image/png;base64,' + img_b64})
+    except Exception as e:
+        return jsonify({'error': str(e)}), 500
+
+@app.route('/api/generate', methods=['POST'])
+def generate_qr():
+    try:
+        content = request.form.get('content', '')
+        content_type = request.form.get('content_type', 'text')
+        color_modules = request.form.get('color_modules', '#000000')
+        color_background = request.form.get('color_background', '#FFFFFF')
+        output_format = request.form.get('output_format', 'png')
+        scale = int(request.form.get('scale', 10))
+        border = int(request.form.get('border', 1))
+        module_shape = request.form.get('module_shape', 'square')
+        logo_scale = float(request.form.get('logo_scale', 0.2))
+        
+        # Process content based on type
+        if content_type == 'url':
+            if not content.startswith(('http://', 'https://')):
+                content = 'https://' + content
+        elif content_type == 'email':
+            content = 'mailto:' + content
+        elif content_type == 'tel':
+            content = 'tel:' + content
+        elif content_type == 'sms':
+            content = 'sms:' + content
+        elif content_type == 'wifi':
+            ssid = request.form.get('wifi_ssid', '')
+            password = request.form.get('wifi_password', '')
+            encryption = request.form.get('wifi_encryption', 'WPA')
+            hidden = request.form.get('wifi_hidden', 'false')
+            content = 'WIFI:T:' + encryption + ';S:' + ssid + ';P:' + password + ';H:' + hidden + ';'
+        elif content_type == 'geo':
+            lat = request.form.get('geo_lat', '0')
+            lon = request.form.get('geo_lon', '0')
+            content = 'geo:' + lat + ',' + lon
+        elif content_type == 'vcard':
+            name = request.form.get('vcard_name', 'John Doe')
+            org = request.form.get('vcard_org', '')
+            phone = request.form.get('vcard_phone', '')
+            email = request.form.get('vcard_email', '')
+            url = request.form.get('vcard_url', '')
+            content = f'BEGIN:VCARD\
+VERSION:3.0\
+FN:{name}\
+ORG:{org}\
+TEL:{phone}\
+EMAIL:{email}\
+URL:{url}\
+END:VCARD'
+        
+        # Validate format
+        if output_format not in ALLOWED_FORMATS:
+            return jsonify({'error': 'Invalid output format'}), 400
+        
+        # Process logo if provided
+        logo_image = None
+        if 'logo' in request.files:
+            logo_file = request.files['logo']
+            if logo_file and logo_file.filename != '':
+                if not allowed_file(logo_file.filename):
+                    return jsonify({'error': 'Invalid logo file type'}), 400
+                
+                # Read logo file
+                logo_data = logo_file.read()
+                
+                # If SVG, perform basic sanitization
+                if logo_file.filename.lower().endswith('.svg'):
+                    svg_content = logo_data.decode('utf-8')
+                    if not is_safe_svg(svg_content):
+                        return jsonify({'error': 'SVG file contains unsafe content'}), 400
+                
+                logo_image = io.BytesIO(logo_data)
+        
+        # Create QR code
+        qr_output = create_qr_code(
+            content=content,
+            color_modules=color_modules,
+            color_background=color_background,
+            scale=scale,
+            border=border,
+            module_shape=module_shape,
+            logo_image=logo_image,
+            logo_scale=logo_scale,
+            output_format=output_format
+        )
+        
+        # Return the appropriate content type and attachment
+        if output_format == 'svg':
+            return send_file(qr_output, mimetype='image/svg+xml', as_attachment=True, download_name='qrcode.' + output_format)
+        elif output_format == 'pdf':
+            return send_file(qr_output, mimetype='application/pdf', as_attachment=True, download_name='qrcode.' + output_format)
+        else:  # png
+            return send_file(qr_output, mimetype='image/png', as_attachment=True, download_name='qrcode.' + output_format)
+    except Exception as e:
+        return jsonify({'error': str(e)}), 500
+
+if __name__ == '__main__':
+    app.run(debug=True, host='0.0.0.0', port=5000)
